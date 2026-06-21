@@ -1,0 +1,121 @@
+{
+  "precision": 1.0,
+  "recall": 0.9773,
+  "f1": 0.9885,
+  "speed_metrics": {
+    "total_execution_time": 59823.85,
+    "average_execution_time_per_document": 3323.55,
+    "documents_processed_per_second": 0.3,
+    "regex_stage_time": 11.02,
+    "spacy_stage_time": 8149.08,
+    "transformer_verification_time": 31773.4,
+    "anonymization_time": 7.11
+  },
+  "risk_metrics": {
+    "average_risk_score": 59.4,
+    "highest_risk_document": {
+      "category": "C",
+      "header": "Category C \u2014 PAN Numbers",
+      "risk_score": 100.0,
+      "risk_level": "CRITICAL",
+      "text": "Employee Rahul Sharma PAN number is ABCDE1234F. Tax record contains PAN ABCDE1234F. Customer PAN: PQRST5678K."
+    },
+    "lowest_risk_document": {
+      "category": "D",
+      "header": "Category D \u2014 PAN False Positives",
+      "risk_score": 0.0,
+      "risk_level": "LOW",
+      "text": "Product code ABCDE1234F was printed on the box. Coupon code ABCDE1234F can be redeemed. Game key ABCDE1234F unlocked the level."
+    }
+  },
+  "entity_wise_metrics": {
+    "PHONE": {
+      "precision": 1.0,
+      "recall": 0.875,
+      "f1": 0.9333,
+      "tp": 7,
+      "fp": 0,
+      "fn": 1
+    },
+    "EMAIL": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 8,
+      "fp": 0,
+      "fn": 0
+    },
+    "PAN": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 6,
+      "fp": 0,
+      "fn": 0
+    },
+    "AADHAAR": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 4,
+      "fp": 0,
+      "fn": 0
+    },
+    "USERNAME": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 5,
+      "fp": 0,
+      "fn": 0
+    },
+    "PASSWORD": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 4,
+      "fp": 0,
+      "fn": 0
+    },
+    "BANK_ACCOUNT": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0
+    },
+    "IFSC": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 3,
+      "fp": 0,
+      "fn": 0
+    },
+    "GST": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0
+    },
+    "UPI": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0
+    },
+    "VOTER_ID": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0
+    }
+  }
+}

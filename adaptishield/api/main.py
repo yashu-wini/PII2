@@ -41,7 +41,7 @@ app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__
 security = HTTPBearer()
 
 # Initialize pipeline (lazy - transformer loads on first use)
-pipeline = AdaptiShieldPipeline(use_transformer=True, use_spacy=True)
+pipeline = AdaptiShieldPipeline(use_transformer=False, use_spacy=True, use_context_verifier=True)
 
 # ─── Mock user store (replace with DB in production) ────────────
 USERS = {

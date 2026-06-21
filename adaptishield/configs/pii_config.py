@@ -11,7 +11,7 @@ ENTITY_RISK_PROFILE = {
     "IFSC_CODE":       {"exposure_frequency": 0.80, "fraud_impact": 0.20, "regulatory_severity": 0.20, "abuse_likelihood": 0.15},
 
     # Government / Legal IDs
-    "AADHAAR":         {"exposure_frequency": 0.65, "fraud_impact": 0.95, "regulatory_severity": 1.00, "abuse_likelihood": 0.90},
+    "AADHAAR":         {"exposure_frequency": 0.72, "fraud_impact": 0.95, "regulatory_severity": 0.98, "abuse_likelihood": 0.90},
     "PAN":             {"exposure_frequency": 0.75, "fraud_impact": 0.85, "regulatory_severity": 0.90, "abuse_likelihood": 0.80},
     "PASSPORT":        {"exposure_frequency": 0.40, "fraud_impact": 0.90, "regulatory_severity": 0.95, "abuse_likelihood": 0.75},
     "VOTER_ID":        {"exposure_frequency": 0.70, "fraud_impact": 0.40, "regulatory_severity": 0.50, "abuse_likelihood": 0.30},
@@ -29,10 +29,10 @@ ENTITY_RISK_PROFILE = {
 }
 
 ANONYMIZATION_POLICY = {
-    "LOW":    "MASK",           # r***@gmail.com
-    "MEDIUM": "TOKENIZE",       # PHONE_TOKEN_21
-    "HIGH":   "REDACT",         # [REDACTED]
-    "CRITICAL": "REDACT",       # [REDACTED]
+    "LOW":    "MASK",
+    "MEDIUM": "PSEUDONYMIZE",
+    "HIGH":   "TOKENIZE",
+    "CRITICAL": "REDACT",
 }
 
 # Research-backed anonymization strategies (CHANGE 3)
@@ -62,13 +62,13 @@ RISK_LEVELS = {
 # Indian-specific regex patterns
 INDIAN_PII_PATTERNS = {
     "AADHAAR": r"\b[2-9]{1}[0-9]{3}\s?[0-9]{4}\s?[0-9]{4}\b",
-    "PAN":     r"\b[A-Z]{5}[0-9]{4}[A-Z]{1}\b",
-    "VOTER_ID": r"\b[A-Z]{3}[0-9]{7}\b",
-    "DRIVING_LICENSE": r"\b[A-Z]{2}[0-9]{2}\s?[0-9]{11}\b",
-    "PASSPORT": r"\b[A-PR-WY][1-9]\d\s?\d{4}[1-9]\b",
-    "IFSC_CODE": r"\b[A-Z]{4}0[A-Z0-9]{6}\b",
+    "PAN":     r"(?i)\b[A-Z]{5}[0-9]{4}[A-Z]{1}\b",
+    "VOTER_ID": r"(?i)\b[A-Z]{3}[0-9]{7}\b",
+    "DRIVING_LICENSE": r"(?i)\b[A-Z]{2}[0-9]{2}\s?[0-9]{11,15}\b",
+    "PASSPORT": r"(?i)\b[A-PR-WY][1-9]\d\s?\d{4}[1-9]\b",
+    "IFSC_CODE": r"(?i)\b[A-Z]{4}0[A-Z0-9]{6}\b",
     "UPI_ID": r"\b[\w.\-]{2,256}@(?:ybl|upi|okhdfcbank|okaxis|oksbi|okicici|apl|ibl|paytm|axl|sbi|hdfcbank|icici|fbl|kotak|axisbank|indus|boi|pnb|federal|rbl|idbi|cnrb)\b",
-    "GST_NUMBER": r"\b\d{2}[A-Z]{5}\d{4}[A-Z]{1}[A-Z\d]{1}[Z]{1}[A-Z\d]{1}\b",
+    "GST_NUMBER": r"(?i)\b\d{2}[A-Z]{5}\d{4}[A-Z]{1}[A-Z\d]{1}[Z]{1}[A-Z\d]{1}\b",
     "PINCODE": r"\b[1-9][0-9]{5}\b",
 }
 
@@ -80,6 +80,6 @@ GENERIC_PII_PATTERNS = {
     "BANK_ACCOUNT": r"(?i)(?:account|a\/c|acct)\s*(?:no\.?|number|num|#)?\s*(?:is\s+|[:=#\-]\s*)?([0-9]{9,18})\b",
     "DATE":         r"\b(?:\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}|\d{4}[\/\-\.]\d{1,2}[\/\-\.]\d{1,2})\b",
     "URL":          r"https?://(?:www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&//=]*)",
-    "PASSWORD":     r"(?i)(?:password|passwd|pwd)[\s:=]+\S+",
-    "USERNAME":     r"(?i)(?:username|user|login)[\s:=]+\S+",
+    "PASSWORD":     r"(?i)\b(?:password|passwd|pwd|secret|key)\b\s*(?:is\s+|[:=#\-]\s*)?(\S+)",
+    "USERNAME":     r"(?i)\b(?:username|user|login|handle|profile)\b\s*(?:is\s+|[:=#\-]\s*)?(?!(?:username|user|login|handle|profile)\b)(\S+)",
 }

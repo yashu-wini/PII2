@@ -46,7 +46,10 @@ class TransformerContextVerifier:
     # Types like EMAIL (has @domain) or PASSWORD (captured with keyword) don't need this.
     VERIFIABLE_TYPES = {
         "PHONE", "CREDIT_CARD", "AADHAAR", "PINCODE",
-        "BANK_ACCOUNT", "PAN",
+        "BANK_ACCOUNT", "PAN", "NAME", "LOCATION", "ORGANIZATION",
+        # Added: regex patterns are specific but transformer catches edge cases
+        # where DL/Voter ID format appears in a non-PII context
+        "VOTER_ID", "DRIVING_LICENSE",
     }
 
     # PII hypothesis per entity type (what zero-shot tries to confirm)
@@ -57,14 +60,51 @@ class TransformerContextVerifier:
         "PAN":          "This text contains a PAN card number or tax identification number",
         "BANK_ACCOUNT": "This text contains a bank account number",
         "PINCODE":      "This text contains a postal PIN code or ZIP code for an address",
+        "NAME":         "This text contains a person's name",
+        "LOCATION":     "This text contains a physical location, city, or address",
+        "ORGANIZATION": "This text contains the name of a company, business, or organization",
+        "EMAIL":        "This text contains an email address",
+        "PASSPORT":     "This text contains a passport number",
+        "VOTER_ID":     "This text contains a voter identification number",
+        "DRIVING_LICENSE": "This text contains a driving license number",
+        "GST_NUMBER":   "This text contains a business GST tax number",
+        "IFSC_CODE":    "This text contains a bank branch IFSC code",
+        "UPI_ID":       "This text contains a UPI payment ID or virtual payment address",
+        "ADDRESS":      "This text contains a physical street address or residential address",
+        "DATE_OF_BIRTH": "This text contains a person's date of birth or birthday",
+        "AGE":          "This text contains a person's age",
+        "GENDER":       "This text contains a person's gender or sex",
+        "DATE":         "This text contains a specific date",
+        "URL":          "This text contains a website URL or web address",
+        "IP_ADDRESS":   "This text contains a network IP address",
     }
 
-    # Counter-hypothesis (what zero-shot tries to confirm as NOT PII)
-    NON_PII_HYPOTHESIS = (
-        "This text contains a general number, count, statistic, "
-        "version number, identifier, or measurement that is not "
-        "sensitive personal information"
-    )
+    # Counter-hypothesis per entity type (what zero-shot tries to confirm as NOT PII)
+    NON_PII_HYPOTHESES = {
+        "PHONE":        "This text contains a general number, count, statistic, or version number",
+        "CREDIT_CARD":  "This text contains a general product code, tracking ID, or order number",
+        "AADHAAR":      "This text contains a generic ID, serial number, or receipt number",
+        "PAN":          "This text contains a random alphanumeric code or software variable",
+        "BANK_ACCOUNT": "This text contains a random number, count, serial code, or software version that is not a bank account number",
+        "PINCODE":      "This text contains a general count, version, or statistical number",
+        "NAME":         "This text contains a common dictionary word, place, concept, or brand that is not a person",
+        "LOCATION":     "This text contains a general noun or descriptive word, not a physical place",
+        "ORGANIZATION": "This text contains a general concept or descriptive term, not a company name",
+        "EMAIL":        "This text contains a generic string, username, or variable",
+        "PASSPORT":     "This text contains a generic alphanumeric code or reference number",
+        "VOTER_ID":     "This text contains a generic alphanumeric code, reference code, serial number, or random string that is not a voter ID",
+        "DRIVING_LICENSE": "This text contains a general license or permit number",
+        "GST_NUMBER":   "This text contains a generic tax or business code",
+        "IFSC_CODE":    "This text contains a routing or sorting code",
+        "UPI_ID":       "This text contains a generic identifier or handle",
+        "ADDRESS":      "This text contains general text, instructions, or descriptions",
+        "DATE_OF_BIRTH": "This text contains a general date, event date, or historical date",
+        "AGE":          "This text contains a general number, duration, or quantity",
+        "GENDER":       "This text contains a general categorical or descriptive word",
+        "DATE":         "This text contains a generic number or string",
+        "URL":          "This text contains a file path, string format, or generic reference",
+        "IP_ADDRESS":   "This text contains a version number, software build, or generic dotted number",
+    }
 
     def __init__(self, model_name: str = "facebook/bart-large-mnli"):
         """
@@ -77,6 +117,7 @@ class TransformerContextVerifier:
         self._classifier = None
         self._available = None
         self._load_attempted = False
+        self._cache = {}
 
     def _load(self):
         """Lazy-load the zero-shot classification model on first use."""
@@ -116,8 +157,11 @@ class TransformerContextVerifier:
         """
         Re-score entities using transformer zero-shot classification.
 
-        For each verifiable entity, extracts its full sentence and asks:
-        "Is [value] a [PII type] in this sentence, or a general number/metric?"
+        Optimized batch approach:
+        - Groups entities by entity_type.
+        - For each type, identifies unique uncached sentences that need verification.
+        - Evaluates them in a single batch pass with multi_label=False (retains identical binary competition).
+        - Caches results to prevent duplicate runs for the same sentence + type.
 
         Args:
             entities: List of validated entity dicts from Context Validator.
@@ -126,87 +170,121 @@ class TransformerContextVerifier:
         Returns:
             Same list with confidence values adjusted based on transformer verdict.
         """
-        if not self.is_available:
+        if not self.is_available or not entities:
             return entities
 
-        verified = []
-        verify_count = 0
+        # Initialize cache if not present (defensive)
+        if not hasattr(self, "_cache"):
+            self._cache = {}
 
+        # 1. First pass: Categorize entities and filter those that don't need verification
+        entity_map = [] # stores (entity_dict, needs_verification_flag, sentence, cache_key)
+        
         for entity in entities:
             entity_type = entity["entity_type"]
-
-            # Skip types that don't need verification
-            if entity_type not in self.VERIFIABLE_TYPES:
-                verified.append(entity)
-                continue
-
+            confidence = entity.get("confidence", 0)
+            
             # Skip very high confidence (regex structural validation is definitive)
-            if entity.get("confidence", 0) >= 0.98:
-                verified.append(entity)
+            # or types that don't benefit from NLI verification
+            if confidence >= 0.98 or entity_type not in self.VERIFIABLE_TYPES:
+                entity_map.append((entity, False, None, None))
                 continue
-
-            # Extract the sentence containing the entity
+                
             sentence = self._extract_sentence(text, entity["start"], entity["end"])
             if not sentence or len(sentence) < 5:
-                verified.append(entity)
+                entity_map.append((entity, False, None, None))
                 continue
-
-            # Zero-shot classify: PII vs non-PII
+                
             pii_hypothesis = self.ENTITY_HYPOTHESES.get(entity_type)
             if not pii_hypothesis:
-                verified.append(entity)
+                entity_map.append((entity, False, None, None))
                 continue
+                
+            cache_key = (sentence, entity_type)
+            entity_map.append((entity, True, sentence, cache_key))
+            
+        # 2. Group uncached verification requests by entity_type
+        # mapping: entity_type -> set of unique sentences to evaluate
+        type_to_sentences = {}
+        for entity, needs_verify, sentence, cache_key in entity_map:
+            if needs_verify:
+                entity_type = entity["entity_type"]
+                if cache_key not in self._cache:
+                    type_to_sentences.setdefault(entity_type, set()).add(sentence)
 
+        # 3. Batch run the zero-shot classifier per entity_type
+        for entity_type, sentences_set in type_to_sentences.items():
+            sentences_list = list(sentences_set)
+            pii_hypothesis = self.ENTITY_HYPOTHESES[entity_type]
+            non_pii_hypothesis = self.NON_PII_HYPOTHESES.get(
+                entity_type,
+                "This text contains general information that is not sensitive PII"
+            )
+            
             try:
-                result = self._classifier(
-                    sentence,
-                    candidate_labels=[pii_hypothesis, self.NON_PII_HYPOTHESIS],
+                # Call classifier on the batch of unique sentences
+                if not sentences_list:
+                    continue
+                    
+                # Hugging Face classifier accepts list of strings and returns list of dicts.
+                # If we pass a single string, it returns a dict, so we handle both.
+                raw_results = self._classifier(
+                    sentences_list,
+                    candidate_labels=[pii_hypothesis, non_pii_hypothesis],
                     multi_label=False
                 )
-
-                # Extract PII score
-                pii_score = 0.5
-                for label, score in zip(result["labels"], result["scores"]):
-                    if label == pii_hypothesis:
-                        pii_score = score
-                        break
-
-                verify_count += 1
-                updated = entity.copy()
-                confidence = entity["confidence"]
-                notes = list(entity.get("context_notes", []))
-
-                if pii_score < 0.35:
-                    # Transformer strongly says NOT PII → heavy penalty
-                    updated["confidence"] = round(confidence * 0.15, 4)
-                    notes.append(f"transformer_rejects:pii={pii_score:.2f}")
-                elif pii_score < 0.50:
-                    # Transformer leans NOT PII → moderate penalty
-                    updated["confidence"] = round(confidence * 0.40, 4)
-                    notes.append(f"transformer_uncertain:pii={pii_score:.2f}")
-                elif pii_score >= 0.70:
-                    # Transformer strongly confirms → slight boost
-                    boost = 1.0 + (pii_score - 0.70) * 0.3  # up to ×1.09
-                    updated["confidence"] = round(min(1.0, confidence * boost), 4)
-                    notes.append(f"transformer_confirms:pii={pii_score:.2f}")
-                else:
-                    # Transformer is neutral (0.50-0.70) → no change
-                    notes.append(f"transformer_neutral:pii={pii_score:.2f}")
-
-                updated["context_notes"] = notes
-                verified.append(updated)
-
+                
+                if isinstance(raw_results, dict):
+                    raw_results = [raw_results]
+                    
+                for sentence, result in zip(sentences_list, raw_results):
+                    # Extract PII score from the binary competition
+                    pii_score = 0.5
+                    for label, score in zip(result["labels"], result["scores"]):
+                        if label == pii_hypothesis:
+                            pii_score = score
+                            break
+                    self._cache[(sentence, entity_type)] = pii_score
+                    
             except Exception as e:
-                logger.warning(f"[TransformerContextVerifier] Error verifying {entity_type}: {e}")
-                verified.append(entity)
+                logger.warning(f"[TransformerContextVerifier] Batch error verifying {entity_type}: {e}")
+                # Fallback: put 0.5 (neutral) in cache for these sentences to degrade gracefully
+                for sentence in sentences_list:
+                    self._cache[(sentence, entity_type)] = 0.5
+
+        # 4. Map cache values back to entities and build the verified list
+        verified_results = []
+        verify_count = 0
+        for entity, needs_verify, sentence, cache_key in entity_map:
+            if not needs_verify:
+                verified_results.append(entity)
+                continue
+                
+            pii_score = self._cache.get(cache_key, 0.5)
+            verify_count += 1
+            
+            updated = entity.copy()
+            notes = list(entity.get("context_notes", []))
+            
+            if pii_score < 0.50:
+                # Transformer strongly says NOT PII -> hard 0.0
+                updated["confidence"] = 0.0
+                notes.append(f"transformer_rejects:pii={pii_score:.2f}")
+            else:
+                # Transformer confirms it IS PII -> hard 1.0
+                updated["confidence"] = 1.0
+                notes.append(f"transformer_confirms:pii={pii_score:.2f}")
+                
+            updated["context_notes"] = notes
+            verified_results.append(updated)
 
         if verify_count > 0:
             logger.info(
                 f"[TransformerContextVerifier] Verified {verify_count} entities "
-                f"via zero-shot NLI"
+                f"via zero-shot NLI (batch optimized)"
             )
 
-        return verified
+        return verified_results
 
     def _extract_sentence(self, text: str, start: int, end: int) -> str:
         """

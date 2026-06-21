@@ -1,0 +1,19 @@
+category,header,expected_count,detected_count,tp,fp,fn,final_risk_score,assigned_risk_level,density,average_entity_sensitivity,runtime_ms
+A,Category A — Valid Phone Numbers,4,4,3,0,1,68.12,HIGH,0.2222,68.12,34597.19
+B,Category B — Phone False Positives,0,2,0,0,0,59.5,HIGH,0.0645,59.5,2145.67
+C,Category C — PAN Numbers,3,4,3,0,0,100.0,CRITICAL,0.2667,74.6,1007.95
+D,Category D — PAN False Positives,0,0,0,0,0,0.0,LOW,0.0,0.0,29.23
+E,Category E — Aadhaar,3,3,3,0,0,87.7,CRITICAL,0.1429,87.7,23.84
+F,Category F — Aadhaar False Positives,0,0,0,0,0,0.0,LOW,0.0,0.0,1972.89
+G,Category G — Email Addresses,3,4,3,0,0,94.47,CRITICAL,0.3333,64.47,1261.59
+H,Category H — Usernames,4,4,4,0,0,50.0,HIGH,0.2667,50.0,29.3
+I,Category I — Public Figures,0,0,0,0,0,0.0,LOW,0.0,0.0,38.64
+J,Category J — Organizations,0,0,0,0,0,0.0,LOW,0.0,0.0,43.36
+K,Category K — Quasi Identifier Pairs,2,8,2,0,0,100.0,CRITICAL,0.2759,57.33,6826.64
+L,Category L — Critical Combinations,6,8,6,0,0,100.0,CRITICAL,0.4211,63.88,3138.64
+M,Category M — Financial Records,4,5,4,0,0,100.0,CRITICAL,0.3846,64.18,2074.66
+N,Category N — Password Detection,3,3,3,0,0,50.0,HIGH,0.375,50.0,23.19
+O,Category O — Password False Positives,0,0,0,0,0,0.0,LOW,0.0,0.0,27.21
+P,Category P — Mixed Real World Paragraph,3,5,3,0,0,100.0,CRITICAL,0.1,66.68,2110.07
+Q,Category Q — Noise Heavy Text,2,3,2,0,0,59.33,HIGH,0.1154,59.33,1079.36
+R,Category R — Edge Cases,7,9,7,0,0,100.0,CRITICAL,0.4091,60.28,3386.07

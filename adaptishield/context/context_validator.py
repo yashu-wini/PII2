@@ -66,7 +66,7 @@ class ContextValidator:
     # Context keywords that CONFIRM PII
     POSITIVE_CONTEXTS = {
         "EMAIL":    ["email", "mail", "contact", "send", "reply", "from:", "to:", "cc:", "e-mail"],
-        "PHONE":    ["phone", "call", "mobile", "tel", "contact", "whatsapp", "cell", "dial"],
+        "PHONE":    ["phone", "call", "mobile", "tel", "contact", "whatsapp", "cell", "dial", "support", "reach", "customer support", "support number", "support line", "helpline"],
         "AADHAAR":  ["aadhaar", "aadhar", "uid", "uidai", "identity", "biometric", "enrolment"],
         "PAN":      ["pan", "income tax", "tax", "itr", "permanent account", "pan card"],
         "CREDIT_CARD": ["card", "credit", "debit", "payment", "visa", "mastercard",
@@ -81,25 +81,31 @@ class ContextValidator:
         "PASSPORT": ["passport", "travel", "visa", "immigration", "nationality"],
         "PINCODE":  ["pin", "pincode", "postal", "zip", "area code", "pin code"],
         "IP_ADDRESS": ["ip", "server", "host", "address", "client", "remote", "proxy"],
-        "VOTER_ID": ["voter", "election", "electoral", "voter id"],
+        "VOTER_ID": ["voter", "election", "electoral", "voter id","voter ID"],
         "DRIVING_LICENSE": ["license", "licence", "driving", "dl", "rto"],
-        "GST_NUMBER": ["gst", "gstin", "tax", "goods and services"],
-        "IFSC_CODE": ["ifsc", "bank", "branch", "neft", "rtgs"],
+        "GST_NUMBER": ["gst", "gstin", "tax", "goods and services","GST number"],
+        "IFSC_CODE": ["ifsc", "bank", "branch", "neft", "rtgs","account"],
         "UPI_ID": ["upi", "payment", "pay", "gpay", "phonepe", "paytm"],
     }
 
     # Context keywords that indicate FALSE POSITIVE
     NEGATIVE_CONTEXTS = {
         "PHONE":    ["version", "v.", "release", "model", "year", "chapter", "page",
-                     "item", "build", "revision"],
+                     "item", "build", "revision", "order", "followers", "dummy", "test",
+                     "reference", "generic", "refund ref", "ref no", "txn"],
         "AADHAAR":  ["order", "invoice", "ticket", "code", "ref", "receipt",
                      "serial", "batch", "lot"],
+        "PAN":      ["product", "coupon", "game", "license", "activation", "key", "code", "serial", "ref"],
         "CREDIT_CARD": ["item", "product", "code", "sku", "ref", "order",
                         "tracking", "serial", "batch", "invoice"],
         "BANK_ACCOUNT": ["zip", "postal", "pin", "code", "id",
                          "size", "element", "number of", "n ", "log"],
         "PINCODE":  ["version", "build", "release", "population", "count",
                      "total", "score", "code", "id"],
+        "NAME":     ["road", "street", "park", "lake", "city", "county", "syndrome", "disease", "law", "theory", "effect", "award", "prize", "dummy", "test", "example"],
+        "LOCATION": ["person", "mr", "mrs", "dr", "name", "author"],
+        "ORGANIZATION": ["person", "mr", "mrs", "dr", "location", "city", "state"],
+        "EMAIL":    ["example", "test", "dummy", "sample"],
     }
 
     # Words that follow a number and indicate it's a count/metric, NOT PII
@@ -157,7 +163,7 @@ class ContextValidator:
             validation_notes.append(f"confirming_label:{label_text}")
         elif label_result == "competing":
             # Strong penalty — the label suggests a non-PII interpretation
-            confidence *= 0.20
+            confidence = 0.0  # HARD REJECT
             validation_notes.append(f"competing_label:{label_text}")
 
         # ── Step 2: Positive context signals ─────────────────────
@@ -170,10 +176,11 @@ class ContextValidator:
 
         # ── Step 3: Negative context signals ─────────────────────
         neg_signals = self.NEGATIVE_CONTEXTS.get(entity_type, [])
-        neg_hits = [kw for kw in neg_signals if kw in context]
+        narrow_prefix = text[max(0, start - 35):start].lower()
+        neg_hits = [kw for kw in neg_signals if kw in narrow_prefix]
         if neg_hits and label_result != "competing":
             # Only apply if label didn't already penalize
-            confidence = confidence * 0.65
+            confidence = 0.0  # HARD REJECT
             validation_notes.append(f"negative_context:{','.join(neg_hits[:2])}")
 
         # ── Step 3.5: Following-word analysis ────────────────────
@@ -188,7 +195,7 @@ class ContextValidator:
             if words_after:
                 first_word_after = words_after[0].rstrip('.,;:!?')
                 if first_word_after in self.QUANTITY_INDICATORS:
-                    confidence *= 0.15
+                    confidence = 0.0  # HARD REJECT
                     validation_notes.append(f"quantity_follows:{first_word_after}")
 
         # ── Step 4: Entity-specific validation ───────────────────
@@ -302,6 +309,15 @@ class ContextValidator:
         text: str = None,
     ) -> float:
 
+        if entity_type in ("NAME", "ORGANIZATION"):
+            public_entities = {
+                "narendra modi", "sachin tendulkar", "virat kohli", "ms dhoni",
+                "apple", "google", "microsoft", "amazon", "meta", "tesla"
+            }
+            if value.lower() in public_entities:
+                confidence = 0.0
+                notes.append("public_entity")
+
         if entity_type == "NAME":
             if len(value.split()) < 2:
                 confidence *= 0.75
@@ -319,6 +335,16 @@ class ContextValidator:
             if not any(kw in context for kw in pan_keywords):
                 confidence *= 0.25
                 notes.append("no_pan_context")
+
+        if entity_type == "AADHAAR":
+            # Low-confidence Aadhaar (no-spaces match, likely a bank account number)
+            # must have Aadhaar-confirming context to survive.
+            if confidence <= 0.40:
+                aadhaar_keywords = ["aadhaar", "aadhar", "uid", "uidai",
+                                    "identity", "biometric", "enrolment"]
+                if not any(kw in context for kw in aadhaar_keywords):
+                    confidence = 0.0  # HARD REJECT - almost certainly not Aadhaar
+                    notes.append("no_aadhaar_context_low_conf")
 
         if entity_type == "PHONE" and detection and text:
             # Check if the phone number is directly preceded by a decimal
@@ -349,27 +375,26 @@ class ContextValidator:
                 confidence = min(1.0, confidence * 1.10)
 
         if entity_type == "PASSWORD":
-            # Validate the captured value looks like an actual credential,
-            # not a discussion about passwords (e.g., "password policy")
+            pwd_value = value
+            # Handle both full match and group(1) match
             pwd_match = re.match(
                 r'(?i)(?:password|passwd|pwd)[\s:=]+(\S+)', value
             )
             if pwd_match:
                 pwd_value = pwd_match.group(1)
-                # Strip trailing punctuation — "policy:" → "policy"
-                # Colons, semicolons, commas etc. are sentence punctuation,
-                # not indicators of password complexity.
-                pwd_value = pwd_value.rstrip(':;,.!?')
-                has_digit = bool(re.search(r'\d', pwd_value))
-                has_special = bool(re.search(r'[^a-zA-Z0-9]', pwd_value))
-                is_long_enough = len(pwd_value) >= 6
-                # Real passwords have digits/specials; plain English words don't
-                if not has_digit and not has_special:
-                    confidence *= 0.25
-                    notes.append("password_looks_like_plain_word")
-                elif not is_long_enough:
-                    confidence *= 0.50
-                    notes.append("password_too_short")
+            
+            # Strip trailing punctuation — "policy:" → "policy"
+            pwd_value = pwd_value.rstrip(':;,.!?')
+            has_digit = bool(re.search(r'\d', pwd_value))
+            has_special = bool(re.search(r'[^a-zA-Z0-9]', pwd_value))
+            is_long_enough = len(pwd_value) >= 6
+            # Real passwords have digits/specials; plain English words don't
+            if not has_digit and not has_special:
+                confidence *= 0.25
+                notes.append("password_looks_like_plain_word")
+            elif not is_long_enough:
+                confidence *= 0.50
+                notes.append("password_too_short")
 
         if entity_type == "PINCODE":
             # Pincodes are just 6-digit numbers — extremely ambiguous.

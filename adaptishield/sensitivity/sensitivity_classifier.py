@@ -32,13 +32,13 @@ class SensitivityClassifier:
         
         # Calculate dynamic evidence-backed risk weight
         # Formula: 0.3(EF) + 0.3(FI) + 0.2(RS) + 0.2(AL)
-        weight_raw = (0.3 * profile["exposure_frequency"] + 
-                      0.3 * profile["fraud_impact"] + 
-                      0.2 * profile["regulatory_severity"] + 
-                      0.2 * profile["abuse_likelihood"])
+        weight_raw = (0.3 * profile.get("exposure_frequency", 0.5) + 
+                      0.3 * profile.get("fraud_impact", 0.5) + 
+                      0.2 * profile.get("regulatory_severity", 0.5) + 
+                      0.2 * profile.get("abuse_likelihood", 0.5))
         
-        weight = weight_raw * 100  # Scale to 0-100 for threshold alignment
-        effective_score = weight * detection["confidence"]
+        final_risk = weight_raw * 100  # Scale to 0-100 for threshold alignment
+        effective_score = final_risk  # Risk ONLY from evidence-based metrics, NOT confidence
 
         # Determine entity-level sensitivity
         if effective_score >= 70:
@@ -51,7 +51,7 @@ class SensitivityClassifier:
             level = "LOW"
 
         updated = detection.copy()
-        updated["sensitivity_weight"] = weight
+        updated["sensitivity_weight"] = final_risk
         updated["effective_score"] = round(effective_score, 2)
         updated["sensitivity_level"] = level
         updated["anonymization_strategy"] = ANONYMIZATION_POLICY[level]
@@ -75,8 +75,8 @@ class SensitivityClassifier:
         # Score each entity
         classified = [self.classify_entity(d) for d in detections]
 
-        # Document-level absolute risk = sum of (weight × confidence)
-        absolute_risk_score = sum(d["sensitivity_weight"] * d["confidence"] for d in classified)
+        # Document-level absolute risk = sum of effective scores
+        absolute_risk_score = sum(d["effective_score"] for d in classified)
 
         # Calculate relative risk score (0-100)
         # Total possible risk = number of entities * max weight (100)

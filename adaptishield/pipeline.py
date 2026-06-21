@@ -57,9 +57,9 @@ class AdaptiShieldPipeline:
 
     def __init__(
         self,
-        use_transformer: bool = True,
+        use_transformer: bool = False,
         use_spacy: bool = True,
-        use_context_verifier: bool = False,
+        use_context_verifier: bool = True,
         encrypt_output: bool = True,
         log_results: bool = True,
     ):

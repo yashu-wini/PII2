@@ -50,12 +50,10 @@ class TransformerDetector:
             logger.warning("[TransformerDetector] Pipeline unavailable, returning empty.")
             return []
 
-        # Chunk long texts (transformers have 512 token limit)
         chunks = self._chunk_text(text, max_chars=450)
         detections = []
-        offset = 0
 
-        for chunk in chunks:
+        for chunk, offset in chunks:
             try:
                 results = self._pipeline(chunk)
                 logger.debug(f"[TransformerDetector] Raw results for chunk ({len(chunk)} chars): {results}")
@@ -63,12 +61,10 @@ class TransformerDetector:
                     label = ent.get("entity_group", "")
                     pii_type = NER_LABEL_MAP.get(label)
                     if not pii_type:
-                        logger.debug(f"[TransformerDetector] Skipping unmapped label: {label}")
                         continue
 
                     score = float(ent.get("score", 0))
                     if score < 0.50:
-                        logger.debug(f"[TransformerDetector] Skipping low-score entity: {label}={ent.get('word', '')} score={score}")
                         continue
 
                     detections.append({
@@ -82,26 +78,23 @@ class TransformerDetector:
             except Exception as e:
                 logger.warning(f"[TransformerDetector] Error on chunk: {e}")
 
-            offset += len(chunk)
-
         logger.info(f"[TransformerDetector] Detected {len(detections)} entities from {len(chunks)} chunk(s)")
         return detections
 
-    def _chunk_text(self, text: str, max_chars: int = 450) -> list[str]:
-        """Split text into overlapping chunks to handle long documents."""
+    def _chunk_text(self, text: str, max_chars: int = 450) -> list[tuple[str, int]]:
+        """Split text into chunks, returning (chunk_string, original_offset)."""
         if len(text) <= max_chars:
-            return [text]
+            return [(text, 0)]
         chunks = []
-        words = text.split()
-        current = []
-        length = 0
-        for word in words:
-            if length + len(word) > max_chars:
-                chunks.append(" ".join(current))
-                current = current[-10:]  # Small overlap
-                length = sum(len(w) + 1 for w in current)
-            current.append(word)
-            length += len(word) + 1
-        if current:
-            chunks.append(" ".join(current))
+        start = 0
+        while start < len(text):
+            end = min(start + max_chars, len(text))
+            if end < len(text):
+                last_space = text.rfind(' ', start, end)
+                if last_space != -1 and last_space > start:
+                    end = last_space
+            chunks.append((text[start:end], start))
+            start = end
+            while start < len(text) and text[start].isspace():
+                start += 1
         return chunks

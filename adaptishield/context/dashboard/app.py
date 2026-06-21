@@ -245,8 +245,8 @@ def show_analytics_page():
         st.plotly_chart(fig, use_container_width=True)
 
     with col2:
-        entity_types = ["NAME", "EMAIL", "PHONE", "AADHAAR", "PAN", "CREDIT_CARD", "ADDRESS"]
-        counts = [245, 189, 156, 43, 38, 12, 87]
+        entity_types = ["NAME", "EMAIL", "PHONE", "AADHAAR", "PAN", "CREDIT_CARD", "ADDRESS", "VOTER_ID", "DRIVING_LICENSE"]
+        counts = [245, 189, 156, 43, 38, 12, 87, 25, 18]
         fig2 = px.bar(x=entity_types, y=counts,
                       title="Entity Type Distribution (All Time)",
                       color=counts, color_continuous_scale="Viridis")

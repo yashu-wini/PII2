@@ -1,0 +1,62 @@
+========================================================================
+RESEARCH EVALUATION REPORT: ADAPTISHIELD PRIVACY INTELLIGENCE SYSTEM
+========================================================================
+Generated: 2026-06-21 01:21:44
+Total Test Documents Processed: 18
+
+1. EXECUTIVE SYSTEM-LEVEL PERFORMANCE
+------------------------------------------------------------------------
+Precision            : 1.0000 (100.00%)
+Recall               : 0.9773 (97.73%)
+F1 Score             : 0.9885 (98.85%)
+Total True Positives : 43
+Total False Positives: 0
+Total False Negatives: 1
+
+2. PIPELINE LATENCY AND SPEED PROFILE
+------------------------------------------------------------------------
+Total Execution Time                 : 59823.85 ms
+Average Document Latency             : 3323.55 ms
+Throughput (documents processed/sec) : 0.30 doc/sec
+
+Stage-level Profiling Breakdowns (Cumulative):
+ - Regex Stage Time             : 11.02 ms
+ - spaCy NER Stage Time         : 8149.08 ms
+ - Transformer Context Verifier : 31773.40 ms
+ - Anonymization Stage Time     : 7.11 ms
+
+3. ENTITY-SPECIFIC PERFORMANCE METRICS
+------------------------------------------------------------------------
+Entity Type      | TP   | FP   | FN   | Precision  | Recall     | F1 Score  
+------------------------------------------------------------------------
+PHONE            | 7    | 0    | 1    | 1.0000     | 0.8750     | 0.9333    
+EMAIL            | 8    | 0    | 0    | 1.0000     | 1.0000     | 1.0000    
+PAN              | 6    | 0    | 0    | 1.0000     | 1.0000     | 1.0000    
+AADHAAR          | 4    | 0    | 0    | 1.0000     | 1.0000     | 1.0000    
+USERNAME         | 5    | 0    | 0    | 1.0000     | 1.0000     | 1.0000    
+PASSWORD         | 4    | 0    | 0    | 1.0000     | 1.0000     | 1.0000    
+BANK_ACCOUNT     | 2    | 0    | 0    | 1.0000     | 1.0000     | 1.0000    
+IFSC             | 3    | 0    | 0    | 1.0000     | 1.0000     | 1.0000    
+GST              | 1    | 0    | 0    | 1.0000     | 1.0000     | 1.0000    
+UPI              | 2    | 0    | 0    | 1.0000     | 1.0000     | 1.0000    
+VOTER_ID         | 1    | 0    | 0    | 1.0000     | 1.0000     | 1.0000    
+
+4. RISK ANALYTICS AND DISTRIBUTIONS
+------------------------------------------------------------------------
+Average Document Risk Score : 59.40
+Highest Risk Document Score : 100.00 (Level: CRITICAL)
+  Snippet: "Employee Rahul Sharma PAN number is ABCDE1234F. Tax record contains PAN ABCDE1234F. Customer PAN: PQRST5678K...."
+Lowest Risk Document Score  : 0.00 (Level: LOW)
+  Snippet: "Product code ABCDE1234F was printed on the box. Coupon code ABCDE1234F can be redeemed. Game key ABCDE1234F unlocked the..."
+
+5. FALSE POSITIVE ERROR SAMPLES
+------------------------------------------------------------------------
+No False Positives detected in the corpus.
+
+6. FALSE NEGATIVE ERROR SAMPLES
+------------------------------------------------------------------------
+[1] Document: "Call me at 9876543210 tomorrow. My alternate number is 9123456789. Reach customer support on 9988007766. Emergency contact: 9776600554."
+    Expected Entity: "9988007766"
+    Missed Type    : PHONE
+
+========================================================================

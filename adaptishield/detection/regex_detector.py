@@ -18,7 +18,22 @@ class RegexDetector:
     def __init__(self):
         # Compile all patterns once
         self.patterns = {}
-        for name, pattern in {**GENERIC_PII_PATTERNS, **INDIAN_PII_PATTERNS}.items():
+        # Priority order:
+        # 1. High-specificity Indian IDs with unique formats (VOTER_ID, DL, GST, PASSPORT, PAN, IFSC, UPI)
+        #    -> must register spans before generic patterns like USERNAME can steal them
+        # 2. Generic labeled patterns (BANK_ACCOUNT, EMAIL, PHONE, CREDIT_CARD, PASSWORD, USERNAME...)
+        #    -> label-anchored, so they correctly win over bare numeric Indian patterns on labeled values
+        # 3. Bare numeric Indian patterns (AADHAAR, PINCODE)
+        #    -> most ambiguous, run last so labeled patterns get priority
+        HIGH_PRIORITY_INDIAN = ["VOTER_ID", "DRIVING_LICENSE", "GST_NUMBER", "PASSPORT",
+                                 "PAN", "IFSC_CODE", "UPI_ID"]
+        LOW_PRIORITY_INDIAN  = ["AADHAAR", "PINCODE"]
+        priority_order = (
+            [(k, INDIAN_PII_PATTERNS[k]) for k in HIGH_PRIORITY_INDIAN if k in INDIAN_PII_PATTERNS] +
+            list(GENERIC_PII_PATTERNS.items()) +
+            [(k, INDIAN_PII_PATTERNS[k]) for k in LOW_PRIORITY_INDIAN  if k in INDIAN_PII_PATTERNS]
+        )
+        for name, pattern in priority_order:
             try:
                 self.patterns[name] = re.compile(pattern)
             except re.error as e:
@@ -36,12 +51,21 @@ class RegexDetector:
             for match in pattern.finditer(text):
                 start, end = match.start(), match.end()
 
+                # Use capture group 1 if present (for labeled patterns like PASSWORD/USERNAME)
+                # Otherwise use the full match
+                if pattern.groups > 0 and match.group(1):
+                    value = match.group(1)
+                    start = match.start(1)
+                    end = match.end(1)
+                else:
+                    value = match.group()
+                    start = match.start()
+                    end = match.end()
+
                 # Skip overlapping spans
                 span = (start, end)
                 if any(s <= start < e or s < end <= e for s, e in seen_spans):
                     continue
-
-                value = match.group()
 
                 # Validate and assign confidence
                 confidence = self._validate(entity_type, value)
@@ -69,12 +93,27 @@ class RegexDetector:
             # Reject if all digits are the same (e.g., 111111111111)
             if len(set(digits)) <= 2:
                 return None
+            # Reject if the value is exactly 12 consecutive digits with no spaces
+            # AND it was matched starting from a non-2-9 digit (bank account overlap)
+            # The AADHAAR regex requires first digit to be 2-9, which is validated by the
+            # regex itself. But a 12-digit bank account number can also start with 2-9.
+            # We'll use a heuristic: Aadhaar values should have spaces (format: XXXX XXXX XXXX)
+            # OR appear in context with Aadhaar keywords. Without spaces OR context, skip.
+            # If the raw matched value has no spaces, it's likely a bank account number.
+            # Real Aadhaar in documents appear as "2345 6789 0123" not "234567890123".
+            if " " not in value:
+                return 0.35  # Low confidence — context validator will reject without Aadhaar keywords
             return 0.90
 
         if entity_type == "PAN":
-            if not re.fullmatch(r"[A-Z]{5}[0-9]{4}[A-Z]", value):
+            if not re.fullmatch(r"(?i)[A-Z]{5}[0-9]{4}[A-Z]", value):
                 return None
             return 0.95
+
+        if entity_type == "VOTER_ID":
+            if not re.fullmatch(r"(?i)[A-Z]{3}[0-9]{7}", value):
+                return None
+            return 0.90
 
         if entity_type == "EMAIL":
             return 0.92
@@ -94,22 +133,22 @@ class RegexDetector:
             return 0.80
 
         if entity_type == "PASSWORD":
-            # Extract the value part after the keyword (password: XXXXX)
+            pwd_value = value
+            # Handle both full match and group(1) match
             pwd_match = re.match(r'(?i)(?:password|passwd|pwd)[\s:=]+(\S+)', value)
             if pwd_match:
                 pwd_value = pwd_match.group(1)
-                # Strip trailing sentence punctuation — "policy:" → "policy"
-                # These are part of the sentence, not the password itself.
-                pwd_value = pwd_value.rstrip(':;,.!?')
-                if not pwd_value:
-                    return None
-                has_digit = bool(re.search(r'\d', pwd_value))
-                has_special = bool(re.search(r'[^a-zA-Z0-9]', pwd_value))
-                # High confidence only if the value looks like a real credential
-                if has_digit or has_special:
-                    return 0.95
-                # Plain word after "password:" — lower confidence, let context decide
-                return 0.55
+                
+            # Strip trailing sentence punctuation — "policy:" → "policy"
+            pwd_value = pwd_value.rstrip(':;,.!?')
+            if not pwd_value:
+                return None
+            has_digit = bool(re.search(r'\d', pwd_value))
+            has_special = bool(re.search(r'[^a-zA-Z0-9]', pwd_value))
+            # High confidence only if the value looks like a real credential
+            if has_digit or has_special:
+                return 0.95
+            # Plain word after "password:" — lower confidence, let context decide
             return 0.55
 
         if entity_type == "IP_ADDRESS":
